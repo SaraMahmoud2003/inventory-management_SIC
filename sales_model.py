@@ -1,3 +1,5 @@
+%%writefile sales_model.py
+
 import pandas as pd
 import matplotlib.pyplot as plt
 from statsmodels.tsa.seasonal import seasonal_decompose
@@ -5,22 +7,19 @@ from statsmodels.tsa.arima.model import ARIMA
 import warnings
 import pickle
 
-# Replace "data.csv" with the actual path to your data filejn
-data = pd.read_csv("Inventory-Management-System-main/data_set/data.csv")
 
-try:
-    # Convert date column to datetime format (handle potential errors)
-    data["date"] = pd.to_datetime(data["date_sale"], format='%d-%m-%Y')  # Specify the correct date format
-except pd.errors.ParserError:
-    print("Error: Unable to parse date column. Please check the data format.")
-    exit()
+
+# Replace "data.csv" with the actual path to your data filejn
+data = pd.read_csv('data_set/noortech_timeseries_new.csv')
+
 
 # Try calculating basic sales metrics (handle potential missing columns)
 try:
-    total_sales = data["total_revenue"].sum()
-    average_order_value = data["total_revenue"].mean()
+    data['total_revenue']= data['selling_price']*data['quantity_sold']
+    total_revenue = data["total_revenue"].sum()
+    average_revenue = data["total_revenue"].mean()
 except KeyError:
-    print("Error: Columns 'total_revenue' not found in data. Please check column names.")
+    print("Error: Columns 'unit_price_aed' or 'quantity_sold' not found in data. Please check column names.")
     exit()
 
 # Top 5 selling products (by quantity sold)
@@ -30,61 +29,89 @@ except KeyError:
     print("Error: Column 'quantity' not found in data. Please check column names.")
     top_selling_products = None  # Set to None to avoid displaying empty DataFrame
 
-# ------------------------ Basic Sales Analytics (if applicable) ------------------------
 
-if not any([total_sales, average_order_value, top_selling_products]):  # Check if any metrics were calculated
+# Total Profit
+try:
+  data["total_profit"] = (data["selling_price"] - data["unit_price"]) * data["quantity_sold"]
+  total_profit= data["total_profit"].sum()
+  top5_profitable = data.sort_values("total_profit", ascending=False).head(5)
+except KeyError:
+    print("Error: Column 'selling_price' or 'unit_price' or 'quantity_sold' not found in data. Please check column names.")
+    total_profit = None
+    top5_profitable = None # Set to None to avoid displaying empty DataFrame
+
+# Profit Margin
+data["profit_margin"] = ((data["selling_price"] - data["unit_price"]) / data["selling_price"]) * 100
+mean_profit_margin= data.groupby("category")["profit_margin"].mean()
+
+#  Demand Ratio
+data["demand_ratio"] = data["quantity_sold"] / data["quantity_stock"]
+mean_demand_ratio = data.groupby("category")["demand_ratio"].mean()
+
+
+# ------------------------ Calculate all important metrics for a specific category ------------------------
+
+# Filter by category
+def calculate_category_metrics(data, category_name):
+
+    if category_name not in data["category"].unique():
+        print(f"\nCategory '{category_name}' not found in the data.")
+        return None
+
+    category_df = data[data["category"] == category_name]
+
+    if category_df.empty:
+        print(f"\nNo data found for category: {category_name}")
+        return None
+
+    # Metrics
+    category_total_revenue = category_df["total_revenue"].sum()
+    category_avg_revenue = category_df["total_revenue"].mean()
+
+    category_total_profit = category_df["total_profit"].sum()
+    category_profit_margin = category_df["profit_margin"]
+
+    category_demand_ratio = category_df["demand_ratio"]
+
+    top_selling = category_df.sort_values("quantity_sold", ascending=False).head(5)
+    top_profitable = category_df.sort_values("total_profit", ascending=False).head(5)
+
+    # Return
+    return {
+        "total_revenue": category_total_revenue,
+        "average_revenue": category_avg_revenue,
+        "total_profit": category_total_profit,
+        "mean_profit_margin": category_profit_margin,
+        "mean_demand_ratio": category_demand_ratio,
+        "top_selling": top_selling,
+        "top_profitable": top_profitable
+    }
+
+
+
+
+# ------------------------ Basic Sales Analytics Outputs (if applicable) ------------------------
+
+if not any([total_revenue, average_revenue, top_selling_products,total_profit,top5_profitable,mean_demand_ratio]):  # Check if any metrics were calculated
     print("Warning: Unable to calculate basic sales metrics due to missing data.")
 else:
-    print("\nTotal Sales: ${:.2f}".format(total_sales))
-    print("Average Order Value: ${:.2f}".format(average_order_value))
+    print("\nTotal Revenue: ${:.2f}".format(total_revenue))
+    print("Average Revenue: ${:.2f}".format(average_revenue))
     print("\nTop 5 Selling Products:")
-    print(top_selling_products) if top_selling_products is not None else print("Top 5 selling products data unavailable.")
+    print(top_selling_products[["product_id", "product_name", "quantity_sold"]].head())
+    print("\nTotal Profit: ${:.2f}".format(total_profit))
+    print("\nTop 5 Most Profitable Products:")
+    print(top5_profitable[["product_id", "product_name", "total_profit"]].head())
 
-# ------------------------ Time Series Analysis and Visualization ------------------------
 
-# Resample data by month (or other desired frequency) and sum total revenue
-try:
-    resampled_data = data.resample("ME", on="date")["total_revenue"].sum()
-except KeyError:
-    print("Error: Column 'total_revenue' not found in data. Please check column names.")
-    exit()
-
-# Check if enough data points are available for seasonal decomposition
-if resampled_data.shape[0] < 24:
-    print("Warning: Not enough data points (less than 24) for reliable seasonal decomposition.")
-else:
-    # Perform seasonal decomposition (if data allows)
-    decomposition = seasonal_decompose(resampled_data, model="additive")
-    decomposition.plot()
+    mean_demand_ratio.plot(kind="bar", figsize=(10,5), color="skyblue")
+    plt.title("Average Demand Ratio per Category")
+    plt.xlabel("Category")
+    plt.ylabel("Mean Demand Ratio")
     plt.show()
 
-# Potential forecasting (using a simple example)
-if resampled_data.shape[0] >= 12:  # Use at least 12 data points for forecasting
-    try:
-        # Define and fit an ARIMA model (adjust parameters as needed)
-        model = ARIMA(resampled_data, order=(1, 1, 1))
-        model_fit = model.fit()
-
-        # Forecast for the next 3 months (adjust forecast horizon as needed)
-        forecast = model_fit.forecast(steps=3)
-
-        # Print the forecast results
-        print("Forecast for the next 3 months:")
-        print(forecast)
-
-        # Visualize the forecast (optional)
-        plt.figure(figsize=(12, 6))
-        plt.plot(resampled_data.index, resampled_data.values, marker="o", linestyle="-", label="Actual")
-        plt.plot(resampled_data.index[-3:], forecast, marker="o", linestyle="--", label="Forecast")
-        plt.xlabel("Date")
-        plt.ylabel("Total Revenue")
-        plt.title("Sales Trend with Forecast")
-        plt.grid(True)
-        plt.legend()
-        plt.show()
-    except ValueError as e:  # Handle potential errors during model fitting
-        print("Error during forecasting:", e)
-else:
-    print("Warning: Not enough data points (less than 12) for reliable forecasting.")
-
-print("---------------------------------------------------------------------------")
+    mean_profit_margin.plot(kind="bar", figsize=(10,5), color="skyblue")
+    plt.title("Average Profit Margin per Category")
+    plt.xlabel("Category")
+    plt.ylabel("Mean Profit Margin")
+    plt.show()

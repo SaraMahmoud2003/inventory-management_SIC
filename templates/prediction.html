@@ -27,15 +27,16 @@
 
     <!-- Main Content -->
     <div class="main-container">
+
         <!-- Page Header -->
         <div class="card mb-6">
             <div class="card-header">
                 <h1 class="card-title">
-                    <i class="fas fa-brain text-primary"></i>
-                    AI Sales Predictions
+                    <i class="fas fa-chart-line text-primary"></i>
+                    Sales Predictions
                 </h1>
                 <p class="card-subtitle">
-                    Leverage machine learning to predict future sales and optimize inventory planning
+                    Select a product to get the forecasted quantity sold for the next month.
                 </p>
             </div>
         </div>
@@ -44,14 +45,14 @@
         <div class="card mb-6">
             <div class="card-header">
                 <h2 class="card-title">
-                    <i class="fas fa-brain text-primary"></i>
+                    <i class="fas fa-robot text-primary"></i>
                     Model Status
                 </h2>
                 <p class="card-subtitle">
-                    Current status of the AI prediction model
+                    Status of the trained forecasting model
                 </p>
             </div>
-            
+
             <div class="grid grid-2">
                 <div class="status-item">
                     <div id="modelStatus" class="status-indicator">
@@ -59,26 +60,28 @@
                         <span>Checking model status...</span>
                     </div>
                 </div>
-                
+
                 <div class="status-item">
                     <button id="trainModelBtn" class="btn btn-primary" disabled>
                         <i class="fas fa-cogs"></i>
                         Train Model
                     </button>
                     <small class="text-muted d-block mt-2">
-                        Click to train the model with your current data
+                        Training is done offline (e.g., Google Colab). Upload the new trained_model.pkl to update.
                     </small>
                 </div>
             </div>
-            
+
             <div class="mt-4">
                 <div class="alert alert-info">
                     <h4><i class="fas fa-info-circle"></i> How it works</h4>
-                    <p>The prediction model uses historical stock data to forecast future stock levels. Enter three consecutive stock quantities to get a prediction for the next period.</p>
+                    <p>
+                        The dashboard reads predictions produced by the trained model and saved into
+                        <strong>future_month_forecast.csv</strong>. Pick a product and the system returns its next-month forecast.
+                    </p>
                     <ul>
-                        <li><strong>Period 1:</strong> Most recent stock level</li>
-                        <li><strong>Period 2:</strong> Previous stock level</li>
-                        <li><strong>Period 3:</strong> Earlier stock level</li>
+                        <li><strong>Input:</strong> product_id</li>
+                        <li><strong>Output:</strong> predicted quantity_sold for next month</li>
                     </ul>
                 </div>
             </div>
@@ -88,191 +91,148 @@
         <div class="card mb-6">
             <div class="card-header">
                 <h2 class="card-title">
-                    <i class="fas fa-chart-line text-primary"></i>
-                    Make Sales Prediction
+                    <i class="fas fa-magnifying-glass text-primary"></i>
+                    Get Next-Month Forecast
                 </h2>
                 <p class="card-subtitle">
-                    Enter historical sales data to predict future sales quantities
+                    Enter a Product ID (example: NT001) to retrieve its forecast.
                 </p>
             </div>
-            
+
             <form id="predictionForm" class="mb-4">
-                <div class="grid grid-3">
+                <div class="grid grid-2">
                     <div class="form-group">
-                        <label for="quantity1" class="form-label">
-                            <i class="fas fa-calendar-day"></i>
-                            Period 1 Sales
+                        <label for="product_id" class="form-label">
+                            <i class="fas fa-barcode"></i>
+                            Product ID
                         </label>
-                        <input type="number" id="quantity1" name="quantity1" class="form-control" 
-                               placeholder="Enter sales quantity" required min="0" step="0.01">
+                        <input type="text" id="product_id" name="product_id" class="form-control"
+                               placeholder="e.g., NT001" required>
+                        <small class="text-muted d-block mt-2">
+                            Must match the product_id inside future_month_forecast.csv
+                        </small>
                     </div>
-                    
+
                     <div class="form-group">
-                        <label for="quantity2" class="form-label">
-                            <i class="fas fa-calendar-week"></i>
-                            Period 2 Sales
+                        <label class="form-label">
+                            <i class="fas fa-calendar"></i>
+                            Forecast Horizon
                         </label>
-                        <input type="number" id="quantity2" name="quantity2" class="form-control" 
-                               placeholder="Enter sales quantity" required min="0" step="0.01">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="quantity3" class="form-label">
-                            <i class="fas fa-calendar-alt"></i>
-                            Period 3 Sales
-                        </label>
-                        <input type="number" id="quantity3" name="quantity3" class="form-control" 
-                               placeholder="Enter sales quantity" required min="0" step="0.01">
+                        <input type="text" class="form-control" value="Next month" disabled>
+                        <small class="text-muted d-block mt-2">
+                            This endpoint returns the next-month prediction saved by the model.
+                        </small>
                     </div>
                 </div>
-                
+
                 <button type="submit" class="btn btn-primary btn-lg">
                     <i class="fas fa-calculator"></i>
-                    Predict Sales
+                    Get Forecast
                 </button>
             </form>
-            
+
             <!-- Prediction Result -->
-            <div id="predictionResult" style="display: none;" class="prediction-result">
-                <h4><i class="fas fa-chart-line"></i> Prediction Result</h4>
+            <div id="predictionResult" style="display:none;" class="prediction-result">
+                <h4><i class="fas fa-chart-line"></i> Forecast Result</h4>
                 <div id="predictionValue"></div>
+                <div id="predictionMeta" class="text-muted mt-2"></div>
             </div>
+
+            <!-- Error Box -->
+            <div id="predictionError" style="display:none;" class="alert alert-danger mt-4"></div>
         </div>
 
-        <!-- Prediction History -->
+        <!-- Forecast Plot -->
         <div class="card mb-6">
             <div class="card-header">
                 <h2 class="card-title">
-                    <i class="fas fa-history text-primary"></i>
-                    Prediction History
+                    <i class="fas fa-image text-primary"></i>
+                    Forecast Visualization
                 </h2>
                 <p class="card-subtitle">
-                    View your recent predictions and their accuracy
+                    Actual vs Predicted plot generated during training.
                 </p>
             </div>
-            
-            <div class="table-container">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Input Data</th>
-                            <th>Prediction</th>
-                            <th>Actual</th>
-                            <th>Accuracy</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>2024-01-15</td>
-                            <td>[25, 30, 28]</td>
-                            <td>32.5</td>
-                            <td>31.2</td>
-                            <td><span class="badge badge-success">96%</span></td>
-                        </tr>
-                        <tr>
-                            <td>2024-01-10</td>
-                            <td>[20, 22, 25]</td>
-                            <td>27.8</td>
-                            <td>28.1</td>
-                            <td><span class="badge badge-success">98.9%</span></td>
-                        </tr>
-                        <tr>
-                            <td>2024-01-05</td>
-                            <td>[18, 20, 22]</td>
-                            <td>24.3</td>
-                            <td>23.8</td>
-                            <td><span class="badge badge-success">97.9%</span></td>
-                        </tr>
-                    </tbody>
-                </table>
+
+            <div class="p-4">
+                <!-- Cache-buster to avoid showing old image -->
+                <img
+                    src="{{ url_for('static', filename='sales_prediction_plot.png') }}?v={{ cache_bust }}"
+                    alt="Sales prediction plot"
+                    style="max-width:100%; border-radius:12px;"
+                />
+                <small class="text-muted d-block mt-2">
+                    If you re-train the model and replace the plot, refresh the page (Ctrl+Shift+R).
+                </small>
             </div>
         </div>
 
-        <!-- Model Information -->
-        <div class="grid grid-3">
-            <div class="card text-center">
-                <div class="card-header">
-                    <i class="fas fa-brain fa-3x text-primary mb-3"></i>
-                    <h3 class="card-title">LSTM Model</h3>
-                    <p class="card-subtitle">Advanced neural network for time series prediction</p>
-                </div>
-                <div class="p-4">
-                    <p class="text-muted">Uses Long Short-Term Memory networks to analyze patterns in historical sales data and predict future trends.</p>
-                </div>
-            </div>
-            
-            <div class="card text-center">
-                <div class="card-header">
-                    <i class="fas fa-chart-line fa-3x text-success mb-3"></i>
-                    <h3 class="card-title">High Accuracy</h3>
-                    <p class="card-subtitle">Consistently accurate predictions</p>
-                </div>
-                <div class="p-4">
-                    <p class="text-muted">Our model achieves over 95% accuracy on average, providing reliable forecasts for inventory planning.</p>
-                </div>
-            </div>
-            
-            <div class="card text-center">
-                <div class="card-header">
-                    <i class="fas fa-cog fa-3x text-warning mb-3"></i>
-                    <h3 class="card-title">Easy Training</h3>
-                    <p class="card-subtitle">Simple model training process</p>
-                </div>
-                <div class="p-4">
-                    <p class="text-muted">Train the model with your data in just a few clicks. No technical expertise required.</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Action Cards -->
-        <div class="grid grid-3">
-            <div class="card text-center">
-                <div class="card-header">
-                    <i class="fas fa-boxes fa-3x text-primary mb-3"></i>
-                    <h3 class="card-title">View Inventory</h3>
-                    <p class="card-subtitle">Check current stock levels</p>
-                </div>
-                <a href="/inventory" class="btn btn-primary">
-                    <i class="fas fa-list"></i>
-                    View Inventory
-                </a>
-            </div>
-            
-            <div class="card text-center">
-                <div class="card-header">
-                    <i class="fas fa-chart-bar fa-3x text-success mb-3"></i>
-                    <h3 class="card-title">Sales Analytics</h3>
-                    <p class="card-subtitle">Analyze sales performance</p>
-                </div>
-                <a href="/analytics" class="btn btn-success">
-                    <i class="fas fa-chart-line"></i>
-                    View Analytics
-                </a>
-            </div>
-            
-            <div class="card text-center">
-                <div class="card-header">
-                    <i class="fas fa-upload fa-3x text-warning mb-3"></i>
-                    <h3 class="card-title">Update Data</h3>
-                    <p class="card-subtitle">Upload fresh data for better predictions</p>
-                </div>
-                <a href="/" class="btn btn-warning">
-                    <i class="fas fa-upload"></i>
-                    Upload Data
-                </a>
-            </div>
-        </div>
     </div>
 
     <!-- Scripts -->
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Check model status when page loads
+            // Model status
             if (window.IMSApp && window.IMSApp.checkModelStatus) {
                 window.IMSApp.checkModelStatus();
             }
+
+            const form = document.getElementById("predictionForm");
+            const resultBox = document.getElementById("predictionResult");
+            const valueBox = document.getElementById("predictionValue");
+            const metaBox = document.getElementById("predictionMeta");
+            const errorBox = document.getElementById("predictionError");
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+
+                // Reset UI
+                resultBox.style.display = "none";
+                errorBox.style.display = "none";
+                errorBox.textContent = "";
+
+                const productId = document.getElementById("product_id").value.trim();
+
+                try {
+                    const resp = await fetch("/predict", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ product_id: productId })
+                    });
+
+                    const payload = await resp.json();
+
+                    if (!resp.ok || !payload.success) {
+                        const msg = payload.error || "Prediction failed.";
+                        errorBox.textContent = msg;
+                        errorBox.style.display = "block";
+                        return;
+                    }
+
+                    const pred = payload.prediction;
+                    const method = payload.method || "model";
+
+                    valueBox.innerHTML = `
+                        <div class="grid grid-2">
+                            <div>
+                                <strong>Product:</strong> ${productId}
+                            </div>
+                            <div>
+                                <strong>Next month forecast:</strong> ${Number(pred).toFixed(0)} units
+                            </div>
+                        </div>
+                    `;
+
+                    metaBox.textContent = `Source: ${method}`;
+                    resultBox.style.display = "block";
+
+                } catch (err) {
+                    errorBox.textContent = "Network / server error: " + err.message;
+                    errorBox.style.display = "block";
+                }
+            });
         });
     </script>
 </body>

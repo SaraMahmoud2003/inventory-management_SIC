@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import pickle
 import matplotlib.pyplot as plt
+import time
 import os
 import warnings
 from sklearn.preprocessing import MinMaxScaler
@@ -18,35 +19,44 @@ app = Flask(__name__)
 # Configuration
 app.config['UPLOAD_FOLDER'] = 'data_set'
 app.config['MODEL_PATH'] = 'trained_model.pkl'
-app.config['DATA_PATH'] = 'data_set/data.csv'
+app.config['DATA_PATH'] = 'data_set/noortech_timeseries_new.csv'
 
 # Ensure directories exist
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 os.makedirs('static', exist_ok=True)
 
 # Load the pickled model
+# Load the pickled model + scaler
 def load_trained_model():
-    """Load the trained model with proper error handling"""
+    """Load trained model and scaler from trained_model.pkl"""
     try:
-        with open(app.config['MODEL_PATH'], 'rb') as model_file:
-            model_data = pickle.load(model_file)
-        
-        # Check if the loaded data is a model or a dictionary containing a model
-        if hasattr(model_data, 'predict'):
-            print("Model loaded successfully!")
-            return model_data
-        elif isinstance(model_data, dict) and 'model' in model_data:
-            print("Model loaded successfully from dictionary!")
-            return model_data['model']
-        else:
-            print("Loaded data is not a valid model")
-            return None
+        with open(app.config['MODEL_PATH'], "rb") as f:
+            payload = pickle.load(f)
+
+        # Expected format from your training script:
+        # payload = {"model": keras_model, "scaler": fitted_scaler}
+        if isinstance(payload, dict) and "model" in payload and "scaler" in payload:
+            print("Model + scaler loaded successfully!")
+            return payload["model"], payload["scaler"]
+
+        # If someone saved only the model (older format)
+        if hasattr(payload, "predict"):
+            print("Model loaded (no scaler found).")
+            return payload, None
+
+        print("Loaded file is not a valid model payload.")
+        return None, None
+
     except FileNotFoundError:
         print(f"Model file not found at {app.config['MODEL_PATH']}")
-        return None
+        return None, None
     except Exception as e:
         print(f"Error loading model: {str(e)}")
-        return None
+        return None, None
+
+
+model, scaler = load_trained_model()
+
 
 def simple_prediction(quantity1, quantity2, quantity3):
     """Simple prediction using weighted average"""
@@ -133,71 +143,49 @@ def inventory():
 
 @app.route('/predict', methods=["GET", "POST"])
 def predict():
-    """Handle prediction requests with improved error handling"""
     if request.method == "POST":
         try:
-            # Extract input data from the request
             data = request.get_json()
             if not data:
+                return jsonify({"success": False, "error": "No data provided"}), 400
+
+            product_id = data.get("product_id")
+
+            if not product_id:
+                return jsonify({"success": False, "error": "product_id is required"}), 400
+
+            # Load forecast file
+            forecast_df = pd.read_csv("future_month_forecast.csv")
+
+            row = forecast_df[forecast_df["product_id"] == product_id]
+
+            if row.empty:
                 return jsonify({
                     "success": False,
-                    "error": "No data provided"
-                }), 400
-            
-            quantity1 = float(data.get('quantity1', 0))
-            quantity2 = float(data.get('quantity2', 0))
-            quantity3 = float(data.get('quantity3', 0))
+                    "error": f"No forecast found for product_id '{product_id}'"
+                }), 404
 
-            # Validate input data
-            if quantity1 < 0 or quantity2 < 0 or quantity3 < 0:
-                return jsonify({
-                    "success": False,
-                    "error": "Quantities must be non-negative"
-                }), 400
+            prediction_value = float(row["next_month"].values[0])
 
-            # Try to use the trained model first
-            if model is not None and hasattr(model, 'predict'):
-                try:
-                    # Prepare the input data for prediction
-                    input_data = np.array([[quantity1, quantity2, quantity3]])
-                    prediction_value = model.predict(input_data)[0][0]
-                    return jsonify({
-                        "success": True,
-                        "prediction": float(prediction_value)
-                    })
-                except Exception as model_error:
-                    print(f"Model prediction failed: {str(model_error)}")
-                    # Fall back to simple prediction
-                    pass
-
-            # Fallback to simple prediction
-            prediction_value = simple_prediction(quantity1, quantity2, quantity3)
-            if prediction_value is not None:
-                return jsonify({
-                    "success": True,
-                    "prediction": float(prediction_value),
-                    "method": "simple_weighted_average"
-                })
-            else:
-                return jsonify({
-                    "success": False,
-                    "error": "Failed to make prediction"
-                }), 500
-
-        except ValueError as e:
             return jsonify({
-                "success": False,
-                "error": f"Invalid input data: {str(e)}"
-            }), 400
+                "success": True,
+                "prediction": prediction_value,
+                "method": "trained_lstm_model"
+            })
+
         except Exception as e:
-            print(f"Prediction error: {str(e)}")
             return jsonify({
                 "success": False,
-                "error": f"Failed to make prediction: {str(e)}"
+                "error": str(e)
             }), 500
 
+    # 👇 THIS is where your line goes
     elif request.method == "GET":
-        return render_template("prediction.html")
+        return render_template(
+            "prediction.html",
+            cache_bust=int(time.time())
+        )
+
 
 @app.route('/analytics')
 def sales_analytics():
